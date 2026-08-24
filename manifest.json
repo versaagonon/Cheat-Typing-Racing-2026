@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "MALXGMN TypeRacer Elite",
+  "version": "3.0",
+  "description": "Auto-Correct Exploit by FIND HACK QUIT",
+  "permissions": ["tabs", "activeTab"],
+  "action": {},
+  "content_scripts": [
+    {
+      "matches": ["*://play.typeracer.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_end"
+    }
+  ]
+}
