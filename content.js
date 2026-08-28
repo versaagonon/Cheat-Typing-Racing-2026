@@ -1,206 +1,258 @@
-/**
- * MALXGMN TypeRacer Elite V6.0 - React-Compatible
- * Developed by: FIND HACK QUIT
- * GITHUB: VERSAAGONON
- */
-
 (function () {
+    "use strict";
+
     let isActive = false;
+    let isAuto = false;
     let charIndex = 0;
     let targetText = "";
-    let hideTimeout;
+    let autoTimer = null;
+    let ocrRunning = false;
+    let currentWpm = 400;
 
-    console.log(
-        "%c[MALXGMN] V6.0 React-Mode Activated. Ctrl+Shift+X",
-        "color: cyan; font-weight: bold;"
-    );
+    chrome.storage.sync.get(["wpm"], (data) => {
+        if (data.wpm) currentWpm = data.wpm;
+    });
 
-    // 1. CREATE STATUS POPUP (Hidden by default)
-    const statusBox = document.createElement('div');
-    statusBox.id = 'malxgmn-status';
-    statusBox.style.cssText = `
-        position: fixed;
-        top: 30px;
-        left: 50%;
-        transform: translateX(-50%) translateY(-20px);
-        padding: 12px 30px;
-        border-radius: 50px;
-        color: white;
-        font-weight: 900;
-        font-size: 14px;
-        z-index: 2147483647;
-        font-family: 'Segoe UI', Roboto, sans-serif;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-        transition: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-        opacity: 0;
-        pointer-events: none;
-        letter-spacing: 2px;
-        text-transform: uppercase;
-    `;
-    document.documentElement.appendChild(statusBox);
+    chrome.storage.onChanged.addListener((changes) => {
+        if (changes.wpm) currentWpm = changes.wpm.newValue;
+    });
 
-    function showNotification() {
-        if (hideTimeout) clearTimeout(hideTimeout);
-        
-        statusBox.style.backgroundColor = isActive ? '#00c851' : '#ff4444';
-        statusBox.innerText = isActive ? 'MALXGMN: ON' : 'MALXGMN: OFF';
-        statusBox.style.opacity = '1';
-        statusBox.style.transform = 'translateX(-50%) translateY(0)';
-        
-        hideTimeout = setTimeout(() => {
-            statusBox.style.opacity = '0';
-            statusBox.style.transform = 'translateX(-50%) translateY(-20px)';
-        }, 2000);
+    console.log("%c[MALXGMN] V8.2 chargé", "color:#00e5ff;font-weight:bold");
+
+    const box = document.createElement("div");
+    box.id = "malxgmn-status";
+    box.style.cssText = "position:fixed;top:20px;left:50%;transform:translateX(-50%);padding:8px 20px;border-radius:40px;color:white;font-weight:900;font-size:13px;z-index:2147483647;font-family:Segoe UI,Roboto,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4);pointer-events:none;letter-spacing:1px;text-transform:uppercase;background:#ff1744;";
+    box.textContent = "MALXGMN : OFF";
+    document.documentElement.appendChild(box);
+
+    function setStatus(text, color) {
+        box.textContent = text;
+        box.style.background = color;
     }
 
-    // Find the current race input field
-    function getRaceInput() {
-        const mono = document.querySelector('input.font-mono');
-        if (mono) return mono;
-        
-        const inputs = document.querySelectorAll('input[type="text"]');
-        for (const inp of inputs) {
-            const ph = (inp.placeholder || '').toLowerCase();
-            if (ph.includes('type') || ph.includes('race') || ph.includes('above')) {
-                return inp;
+    function getInput() {
+        return document.querySelector("input.font-mono") ||
+               document.querySelector('input[placeholder*="type" i]') ||
+               document.querySelector('input[placeholder*="Start typing" i]') ||
+               document.querySelector('input[type="text"]');
+    }
+
+    function getText() {
+        const spans = document.querySelectorAll("[data-char-index]");
+        if (spans.length) return Array.from(spans).map(s => s.textContent).join("");
+        const old = document.querySelectorAll('.inputPanel span[unselectable="on"]');
+        if (old.length) return Array.from(old).map(s => s.innerText).join("");
+        return "";
+    }
+
+    function getIndex() {
+        let idx = 0;
+        for (const span of document.querySelectorAll("[data-char-index]")) {
+            const cls = span.className || "";
+            if (cls.includes("text-success") && !cls.includes("error")) {
+                idx = parseInt(span.getAttribute("data-char-index"), 10) + 1;
+            } else break;
+        }
+        return idx;
+    }
+
+    function setValue(input, value) {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+        setter.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function stopAuto() {
+        if (autoTimer) clearTimeout(autoTimer);
+        autoTimer = null;
+        isAuto = false;
+        setStatus(isActive ? "MALXGMN : ON" : "MALXGMN : OFF", isActive ? "#00c853" : "#ff1744");
+    }
+
+    function humanDelay() {
+        const base = Math.round(60000 / (currentWpm * 5));
+        let d = base + (Math.random() * 26 - 12);
+        if (Math.random() < 0.1) d += 20 + Math.random() * 35;
+        if (Math.random() < 0.03) d += 50 + Math.random() * 70;
+        return Math.max(12, Math.round(d));
+    }
+
+    document.addEventListener("keydown", function (e) {
+        if (e.ctrlKey && e.shiftKey && (e.code === "KeyX" || e.key === "X" || e.key === "x")) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            stopAuto();
+            isActive = !isActive;
+            setStatus(isActive ? "MALXGMN : ON" : "MALXGMN : OFF", isActive ? "#00c853" : "#ff1744");
+            if (isActive) {
+                targetText = getText();
+                charIndex = 0;
             }
+            return;
         }
-        return null;
-    }
 
-    // Extract target text from DOM
-    function getFullText() {
-        const charSpans = document.querySelectorAll('[data-char-index]');
-        if (charSpans.length > 0) {
-            let full = '';
-            charSpans.forEach(s => full += s.textContent);
-            return full;
-        }
-        
-        // Fallback for older structures
-        const oldSpans = document.querySelectorAll('.inputPanel span[unselectable="on"]');
-        if (oldSpans.length > 0) {
-            let full = '';
-            oldSpans.forEach(s => full += s.innerText);
-            return full;
-        }
-        return '';
-    }
-
-    // Force React to recognize the input change
-    function setReactInputValue(input, value) {
-        try {
-            const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-            nativeSetter.call(input, value);
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-        } catch(e) {
-            console.warn('[MALXGMN] setReactInputValue error:', e);
-        }
-    }
-
-    // Toggle script (Ctrl+Shift+X)
-    document.addEventListener('keydown', function(e) {
-        if (e.ctrlKey && e.shiftKey && (e.key === 'X' || e.key === 'x' || e.code === 'KeyX')) {
+        if (e.ctrlKey && e.shiftKey && (e.code === "KeyY" || e.key === "Y" || e.key === "y")) {
             e.preventDefault();
             e.stopImmediatePropagation();
 
-            isActive = !isActive;
-            showNotification();
-
-            if (isActive) {
-                targetText = getFullText();
-                charIndex = 0;
-                
-                if (!targetText) {
-                    console.warn('[MALXGMN] Text not found! Make sure you are on the race page.');
-                } else {
-                    console.log(`%c[MALXGMN] Target: "${targetText.substring(0, 60)}..."`, 'color: lime;');
-                }
+            if (isAuto) {
+                stopAuto();
+                return;
             }
+
+            targetText = getText();
+            charIndex = 0;
+            if (!targetText) return;
+
+            isActive = true;
+            isAuto = true;
+            setStatus("MALXGMN : AUTO " + currentWpm + " WPM", "#ff9100");
+
+            const input = getInput();
+            if (input) input.focus();
+
+            function tick() {
+                if (!isAuto) return;
+                if (document.body.innerText.includes("High-Speed Verification")) {
+                    stopAuto();
+                    return;
+                }
+
+                const fresh = getText();
+                if (fresh) targetText = fresh;
+
+                const real = getIndex();
+                if (real > charIndex) charIndex = real;
+
+                if (charIndex >= targetText.length) {
+                    stopAuto();
+                    return;
+                }
+
+                const input = getInput();
+                if (!input) {
+                    stopAuto();
+                    return;
+                }
+
+                const start = targetText.lastIndexOf(" ", charIndex - 1) + 1;
+                setValue(input, targetText.substring(start, charIndex + 1));
+                charIndex++;
+                autoTimer = setTimeout(tick, humanDelay());
+            }
+
+            autoTimer = setTimeout(tick, 50);
         }
     }, true);
 
-    // Get true character index based on successfully typed chars
-    function getSyncedCharIndex() {
-        const charSpans = document.querySelectorAll('[data-char-index]');
-        if (charSpans.length === 0) return null;
+    document.addEventListener("keydown", function (e) {
+        if (!isActive || isAuto) return;
+        if (document.body.innerText.includes("High-Speed Verification")) return;
 
-        let count = 0;
-        for (const span of charSpans) {
-            const cls = span.className || '';
-            if (cls.includes('text-success') && !cls.includes('text-race-text-error')) {
-                count = parseInt(span.getAttribute('data-char-index'), 10) + 1;
-            } else {
-                break;
-            }
-        }
-        return count;
-    }
-
-    // Calculate current typing state
-    function getExpectedInputState() {
-        const greenCount = getSyncedCharIndex();
-        if (greenCount === null || !targetText) return null;
-        
-        return {
-            charIndex: greenCount,
-            wordStart: targetText.lastIndexOf(' ', greenCount - 1) + 1,
-        };
-    }
-
-    // Handle typing events
-    document.addEventListener('keydown', function(e) {
-        if (!isActive) return;
-
-        const input = getRaceInput();
+        const input = getInput();
         if (!input || document.activeElement !== input) return;
-
-        // Skip modifiers
         if (e.key.length > 1 || e.ctrlKey || e.altKey || e.metaKey) return;
 
-        // Refresh text if it changes
-        const currentFull = getFullText();
-        if (currentFull && targetText !== currentFull) {
-            targetText = currentFull;
-        }
-
+        const fresh = getText();
+        if (fresh) targetText = fresh;
         if (!targetText) return;
 
         e.preventDefault();
         e.stopImmediatePropagation();
 
-        // Sync position from DOM
-        const state = getExpectedInputState();
-        if (state) {
-            charIndex = state.charIndex;
-        }
-
+        charIndex = getIndex();
         if (charIndex < targetText.length) {
-            const wordStart = targetText.lastIndexOf(' ', charIndex - 1) + 1;
-            const newValue = targetText.substring(wordStart, charIndex + 1);
-            setReactInputValue(input, newValue);
+            const start = targetText.lastIndexOf(" ", charIndex - 1) + 1;
+            setValue(input, targetText.substring(start, charIndex + 1));
             charIndex++;
         }
     }, true);
 
-    // Detect new race rounds
     let wasDisabled = true;
     setInterval(() => {
-        if (!isActive) return;
-        
-        const input = getRaceInput();
+        if (!isActive && !isAuto) return;
+        const input = getInput();
         if (!input) return;
-
         if (input.disabled) {
             wasDisabled = true;
         } else if (wasDisabled) {
-            // Input just enabled -> new race started
-            charIndex = 0;
-            const newText = getFullText();
-            if (newText) targetText = newText;
             wasDisabled = false;
-            console.log('%c[MALXGMN] New race detected, reset.', 'color: cyan;');
+            charIndex = 0;
+            targetText = getText();
         }
-    }, 300);
+    }, 400);
+
+    async function captureImage() {
+        const imgs = document.querySelectorAll('img[src*="/api/challenge/"], img[src*="image?attempt"]');
+        for (const img of imgs) {
+            try {
+                const c = document.createElement("canvas");
+                c.width = img.naturalWidth || img.width;
+                c.height = img.naturalHeight || img.height;
+                c.getContext("2d").drawImage(img, 0, 0);
+                return c.toDataURL("image/png").split(",")[1];
+            } catch (e) {}
+        }
+        return null;
+    }
+
+    async function solveOCR() {
+        if (ocrRunning || typeof OPENAI_API_KEY === "undefined" || !OPENAI_API_KEY) return;
+        ocrRunning = true;
+
+        const base64 = await captureImage();
+        if (!base64) {
+            ocrRunning = false;
+            return;
+        }
+
+        try {
+            const res = await fetch("https://api.openai.com/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer " + OPENAI_API_KEY
+                },
+                body: JSON.stringify({
+                    model: "gpt-4o",
+                    messages: [{
+                        role: "user",
+                        content: [
+                            { type: "text", text: "Extract the English text from the image. Return only the plain text." },
+                            { type: "image_url", image_url: { url: "data:image/png;base64," + base64 } }
+                        ]
+                    }],
+                    max_tokens: 400
+                })
+            });
+
+            const data = await res.json();
+            let text = (data.choices?.[0]?.message?.content || "").trim();
+
+            if (/sorry|can't assist|cannot assist|unable/i.test(text) || text.length < 15) {
+                ocrRunning = false;
+                return;
+            }
+
+            text = text.replace(/^["']|["']$/g, "").trim();
+            const input = getInput();
+            if (input) {
+                setValue(input, text);
+                setTimeout(() => {
+                    const btn = Array.from(document.querySelectorAll("button")).find(b => b.textContent.trim().toLowerCase() === "submit");
+                    if (btn) btn.click();
+                }, 500);
+            }
+        } catch (e) {}
+        setTimeout(() => { ocrRunning = false; }, 10000);
+    }
+
+    setInterval(() => {
+        if ((!isActive && !isAuto) || ocrRunning) return;
+        if (document.body.innerText.includes("High-Speed Verification") || document.body.innerText.includes("Type the text below to verify")) {
+            solveOCR();
+        }
+    }, 1000);
 
 })();

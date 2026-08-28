@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      width: 220px;
+      padding: 16px;
+      font-family: Segoe UI, Roboto, sans-serif;
+      background: #1e1e1e;
+      color: #eee;
+      margin: 0;
+    }
+    h3 {
+      margin: 0 0 14px 0;
+      font-size: 15px;
+      text-align: center;
+      color: #00e5ff;
+    }
+    label {
+      font-size: 13px;
+      display: block;
+      margin-bottom: 6px;
+    }
+    input[type="number"] {
+      width: 100%;
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      background: #333;
+      color: white;
+      font-size: 15px;
+      box-sizing: border-box;
+    }
+    button {
+      width: 100%;
+      margin-top: 14px;
+      padding: 9px;
+      border: none;
+      border-radius: 6px;
+      background: #00c853;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover {
+      background: #00e676;
+    }
+    .info {
+      margin-top: 12px;
+      font-size: 11px;
+      color: #aaa;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <h3>MALXGMN</h3>
+  <label>Vitesse auto (WPM)</label>
+  <input type="number" id="wpm" min="50" max="800" value="400">
+  <button id="save">Sauvegarder</button>
+  <div class="info">Ctrl+Shift+X = assisté<br>Ctrl+Shift+Y = auto</div>
+  <script src="popup.js"></script>
+</body>
+</html>
